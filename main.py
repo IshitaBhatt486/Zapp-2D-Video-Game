@@ -41,6 +41,7 @@ def load_best():
 
 def save_best(value):
     try:
+        SAVE_FILE.parent.mkdir(parents=True, exist_ok=True)
         with open(SAVE_FILE, "w", encoding="utf-8") as file:
             json.dump({"best": int(value)}, file)
     except OSError:
@@ -138,7 +139,9 @@ def update_playing(dt):
                     enemy.rect.y += ENEMY_DROP
             else:
                 for enemy in enemies:
-                    enemy.rect.x = round(enemy.rect.x + dx)
+                    # Keep the exact position: rounding each frame distorts the speed.
+                    enemy.x += dx
+                    enemy.rect.x = round(enemy.x)
             for enemy in enemies:
                 enemy.update(dt)
                 if enemy.rect.bottom >= player.rect.top:
@@ -185,7 +188,11 @@ def update_playing(dt):
         game["bullets"] = [b for b in game["bullets"] if b.alive]
         if defeated:
             record_score()
-            advance_wave()
+            if game["wave"] >= FINAL_WAVE:
+                state = "won"
+                audio.play("wave")
+            else:
+                advance_wave()
             return
     else:
         # Regular enemies take one hit; defeated enemies burst into pixels.
@@ -243,92 +250,97 @@ def update_playing(dt):
     record_score()
 
 
-running = True
-while running:
-    dt = min(clock.tick(FPS) / 1000.0, 0.04)
-    elapsed += dt
+def main():
+    global elapsed, state, game
+    running = True
+    while running:
+        dt = min(clock.tick(FPS) / 1000.0, 0.04)
+        elapsed += dt
 
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
-        elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_m:
-                audio.toggle_music()
-            elif event.key == pygame.K_ESCAPE:
-                if state == "playing":
-                    state = "paused"
-                    audio.pause_music()
-                elif state == "paused":
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_m:
+                    audio.toggle_music()
+                elif event.key == pygame.K_ESCAPE:
+                    if state == "playing":
+                        state = "paused"
+                        audio.pause_music()
+                    elif state == "paused":
+                        state = "playing"
+                        audio.resume_music()
+                    elif state in ("lost", "won"):
+                        state = "menu"
+                elif state == "menu" and event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    game = reset_game()
+                    effects.clear()
                     state = "playing"
                     audio.resume_music()
-                elif state in ("lost", "won"):
-                    state = "menu"
-            elif state == "menu" and event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                game = reset_game()
-                effects.clear()
-                state = "playing"
-                audio.resume_music()
-            elif state in ("lost", "won") and event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                game = reset_game()
-                effects.clear()
-                state = "playing"
-                audio.resume_music()
-            elif state == "paused" and event.key in (pygame.K_RETURN, pygame.K_SPACE):
-                state = "playing"
-                audio.resume_music()
+                elif state in ("lost", "won") and event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    game = reset_game()
+                    effects.clear()
+                    state = "playing"
+                    audio.resume_music()
+                elif state == "paused" and event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                    state = "playing"
+                    audio.resume_music()
 
-    draw_background(canvas, stars, elapsed)
-    if state == "playing":
-        update_playing(dt)
+        draw_background(canvas, stars, elapsed)
+        if state == "playing":
+            update_playing(dt)
 
-    # Render the current scene. Effects continue animating in menus and overlays too.
-    effects.update(dt)
-    if state != "menu":
-        for powerup in game["powerups"]:
-            powerup.draw(canvas)
-        for enemy in game["enemies"]:
-            enemy.draw(canvas)
-        if game["boss"]:
-            game["boss"].draw(canvas)
-        for bullet in game["bullets"] + game["enemy_bullets"]:
-            bullet.draw(canvas)
-        game["player"].draw(canvas)
-        effects.draw(canvas)
-        draw_hud(canvas, game["score"], game["wave"], game["player"].lives, best_score,
-                 game["power_timer"] > 0)
-        draw_boss_bar(canvas, game["boss"])
-        if game["wave_banner"] > 0 and state == "playing":
-            label = "BOSS INCOMING" if game["boss"] else f"WAVE {game['wave']}"
-            tint = PINK if game["boss"] else WHITE
-            text(canvas, label, 28, tint, (WIDTH // 2, 207 if game["boss"] else 94), center=True, bold=True)
+        # Render the current scene. Effects continue animating in menus and overlays too.
+        effects.update(dt)
+        if state != "menu":
+            for powerup in game["powerups"]:
+                powerup.draw(canvas)
+            for enemy in game["enemies"]:
+                enemy.draw(canvas)
+            if game["boss"]:
+                game["boss"].draw(canvas)
+            for bullet in game["bullets"] + game["enemy_bullets"]:
+                bullet.draw(canvas)
+            game["player"].draw(canvas)
+            effects.draw(canvas)
+            draw_hud(canvas, game["score"], game["wave"], game["player"].lives, best_score,
+                     game["power_timer"] > 0)
+            draw_boss_bar(canvas, game["boss"])
+            if game["wave_banner"] > 0 and state == "playing":
+                label = "BOSS INCOMING" if game["boss"] else f"WAVE {game['wave']}"
+                tint = PINK if game["boss"] else WHITE
+                text(canvas, label, 28, tint, (WIDTH // 2, 207 if game["boss"] else 94), center=True, bold=True)
 
-    if state == "menu":
-        text(canvas, "zapp!!", 70, CYAN, (WIDTH // 2, 172), center=True, bold=True)
-        text(canvas, "SPACE ARCADE", 20, PURPLE, (WIDTH // 2, 229), center=True, bold=True)
-        text(canvas, "A hostile enemy is approaching.", 18, WHITE, (WIDTH // 2, 291), center=True)
-        text(canvas, "PRESS ENTER TO DEPLOY", 18, YELLOW, (WIDTH // 2, 365), center=True, bold=True)
-        text(canvas, "MOVE  A / D or LEFT / RIGHT     FIRE  SPACE     PAUSE  ESC", 13, MUTED,
-             (WIDTH // 2, 430), center=True)
-        text(canvas, f"PERSONAL BEST  {best_score:06d}", 15, MUTED, (WIDTH // 2, 465), center=True)
-        text(canvas, "M  TOGGLE MUSIC", 13, MUTED, (WIDTH // 2, 491), center=True)
-        # Decorative pixel ships in the title screen.
-        if title_ship:
-            canvas.blit(title_ship, (WIDTH // 2 - 26, 94))
-    elif state == "paused":
-        panel(canvas, "PAUSED", "", "Press ENTER or ESC to resume", PURPLE)
-    elif state == "lost":
-        panel(canvas, "SHIP LOST", f"FINAL SCORE  {game['score']}", "ENTER: retry     ESC: main menu", PINK)
-    elif state == "won":
-        panel(canvas, "SECTOR CLEARED", f"FINAL SCORE  {game['score']}", "ENTER: play again     ESC: main menu", GREEN)
+        if state == "menu":
+            text(canvas, "zapp!!", 70, CYAN, (WIDTH // 2, 172), center=True, bold=True)
+            text(canvas, "SPACE ARCADE", 20, PURPLE, (WIDTH // 2, 229), center=True, bold=True)
+            text(canvas, "A hostile enemy is approaching.", 18, WHITE, (WIDTH // 2, 291), center=True)
+            text(canvas, "PRESS ENTER TO DEPLOY", 18, YELLOW, (WIDTH // 2, 365), center=True, bold=True)
+            text(canvas, "MOVE  A / D or LEFT / RIGHT     FIRE  SPACE     PAUSE  ESC", 13, MUTED,
+                 (WIDTH // 2, 430), center=True)
+            text(canvas, f"PERSONAL BEST  {best_score:06d}", 15, MUTED, (WIDTH // 2, 465), center=True)
+            text(canvas, "M  TOGGLE MUSIC", 13, MUTED, (WIDTH // 2, 491), center=True)
+            # Decorative pixel ships in the title screen.
+            if title_ship:
+                canvas.blit(title_ship, (WIDTH // 2 - 26, 94))
+        elif state == "paused":
+            panel(canvas, "PAUSED", "", "Press ENTER or ESC to resume", PURPLE)
+        elif state == "lost":
+            panel(canvas, "SHIP LOST", f"FINAL SCORE  {game['score']}", "ENTER: retry     ESC: main menu", PINK)
+        elif state == "won":
+            panel(canvas, "SECTOR CLEARED", f"FINAL SCORE  {game['score']}", "ENTER: play again     ESC: main menu", GREEN)
 
-    # The camera shake is applied to the finished frame, so all elements move together.
-    display.fill(BG)
-    offset_x = offset_y = 0
-    if state == "playing" and game["shake_timer"] > 0:
-        strength = game["shake_strength"]
-        offset_x = random.randint(-strength, strength)
-        offset_y = random.randint(-strength, strength)
-    display.blit(canvas, (offset_x, offset_y))
-    pygame.display.flip()
+        # The camera shake is applied to the finished frame, so all elements move together.
+        display.fill(BG)
+        offset_x = offset_y = 0
+        if state == "playing" and game["shake_timer"] > 0:
+            strength = game["shake_strength"]
+            offset_x = random.randint(-strength, strength)
+            offset_y = random.randint(-strength, strength)
+        display.blit(canvas, (offset_x, offset_y))
+        pygame.display.flip()
+    pygame.quit()
 
-pygame.quit()
+
+if __name__ == "__main__":
+    main()

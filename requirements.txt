@@ -1,2 +1,2 @@
-Python 3.10+
-Pygame 2.x
+pygame>=2.5
+pytest

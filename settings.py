@@ -1,8 +1,14 @@
+import os
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 ASSET_DIR = ROOT / "assets"
-SAVE_FILE = ROOT / "highscore.json"
+if getattr(sys, "frozen", False):
+    # A packaged exe unpacks to a temporary folder, so the score lives in the user's profile.
+    SAVE_FILE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "zapp" / "highscore.json"
+else:
+    SAVE_FILE = ROOT / "highscore.json"
 
 WIDTH = 900
 HEIGHT = 600
@@ -29,3 +35,4 @@ ENEMY_GAP_Y = 45
 ENEMY_DROP = 22
 PLAYER_LIVES = 3
 BOSS_EVERY_WAVES = 4
+FINAL_WAVE = 12  # beating the third mothership clears the sector

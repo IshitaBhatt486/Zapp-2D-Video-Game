@@ -93,6 +93,7 @@ class Player:
 class Enemy:
     def __init__(self, x, y, row):
         self.rect = pygame.Rect(x, y, 36, 29)
+        self.x = float(x)
         self.row = row
         self.phase = random.random() * math.tau
         self.alive = True
