@@ -1,0 +1,47 @@
+# Builds Zapp.exe on GitHub's Windows machine, checks that it starts, and attaches it to the release.
+# To publish: git tag v1.0.0 && git push origin v1.0.0
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Test
+        run: python -m pytest tests
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+      - name: Build
+        run: pyinstaller --noconfirm --onefile --windowed --name Zapp --icon media/icon.ico --add-data "assets;assets" main.py
+      - name: Start it and check that it is still running after 15 seconds
+        shell: pwsh
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          $p = Start-Process dist/Zapp.exe -PassThru
+          Start-Sleep 15
+          if ($p.HasExited) { throw "exited with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id
+      - name: Checksum
+        shell: pwsh
+        run: (Get-FileHash dist/Zapp.exe).Hash | Out-File dist/Zapp.exe.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zapp
+          path: dist/
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/')
+        run: gh release create "$env:GITHUB_REF_NAME" dist/Zapp.exe dist/Zapp.exe.sha256 --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
