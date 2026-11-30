@@ -1,45 +1,40 @@
-# zapp!! Arcade Space 2D Video Game
+<p align="center">
+  <picture>
+    <source srcset="media/banner.webp" type="image/webp">
+    <img src="media/banner.gif" alt="A paper spaceship zaps an alien beside the hand-lettered title zapp!!" width="960">
+  </picture>
+</p>
 
-An arcade shooter 2D video game made with Python and Pygame, with pixel-art sprites, animated explosions, retro sound effects, enemy waves, power-ups, and a mothership boss fight.
+# zapp!!
+<!-- stats:start --><!-- stats:end -->
+
+A retro space shooter in Python and Pygame. Clear twelve waves, beat three motherships, keep your ship in one piece.
+
+![A wave of pixel aliens, then a mothership fight](media/gameplay.gif)
+
+**Windows download:** [`Zapp.exe`](../../releases/latest) from the latest release. Nothing to install.
 
 ## Features
 
 - Pixel-art-inspired player, enemies, and boss
 - Animated pixel explosions, spark bursts, shock rings, and screen shake
-- looping background music, plus retro sound effects
+- Looping background music, plus retro sound effects
 - Start menu, pause menu, HUD, and persistent local high score
 - Enemy formations, enemy projectiles, player lives, and temporary triple-shot power-up
-- A mothership boss every fourth wave, with a health bar and three-way projectile attacks
+- A mothership every fourth wave, with a health bar and three-way shots; beat the third to win
+- The same speed at every frame rate
 - Increasing enemy count and difficulty as the waves progress
 - Vector-style fallbacks if sprite files are missing
 - Press `M` to toggle background music; music pauses while the game is paused
 
-## Requirements
-
-- Python 3.10+
-- Pygame 2.x
-
-Install Pygame from your terminal:
+## Run from source
 
 ```bash
-python -m pip install pygame
-```
-
-On Windows, you can also try `py -m pip install pygame`. If your device blocks package installation with a Windows Application Control policy, use an approved Python environment or contact your administrator rather than bypassing the restriction.
-
-## Run
-
-Open the terminal in the extracted `space-game` folder and run:
-
-```bash
+python -m pip install -r requirements.txt
 python main.py
 ```
 
-Or, on Windows:
-
-```bash
-py main.py
-```
+Needs Python 3.10 or newer.
 
 ## Controls
 
@@ -59,4 +54,33 @@ py main.py
 - `ui.py` — starfield, HUD, boss health bar, and menus
 - `assets/` — sprite PNGs and WAV sound/music assets
 
-The game stores its best score in `highscore.json` in this folder.
+Run from source, the best score is saved in `highscore.json` here. The `.exe` saves it in `%LOCALAPPDATA%\zapp`.
+
+## Tests
+
+```bash
+python -m pytest tests          # 13 tests
+python benchmarks/motion.py     # enemy speed at 30 to 144 FPS
+```
+
+## Results
+
+![Enemy speed error at five frame rates, first release against now](benchmarks/motion.png)
+
+In the first release, positions were rounded every frame, so enemies ran 18% too fast at 60 FPS and would not have moved at all at 120. Positions are now exact and the error is 0%. **Lesson:** round when drawing, never when simulating.
+
+| Frame time (870 frames, laptop) | p50 | p95 | p99 | Over 16.7 ms |
+|---|---|---|---|---|
+| Update and draw | 0.9 ms | 1.7 ms | 2.1 ms | 0% |
+
+## Problems solved
+
+| What went wrong | How it was found | Fix | Effect |
+|---|---|---|---|
+| Positions were rounded every picture: 0.85 px became 1, and 0.4 px became 0 | Measuring the speed at five frame rates | Keep the exact position and round only for drawing | 18% too fast at 60 FPS, standing still at 120 → **0% error** |
+
+The formulas are explained in [the maths](docs/math.md).
+
+## Licence
+
+Open source under the [MIT Licence](LICENSE).
